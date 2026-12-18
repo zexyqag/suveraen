@@ -71,10 +71,10 @@ in
     time.timeZone = lib.mkDefault "UTC";
     # Logs hold visitors' and attackers' addresses; two weeks is enough to look into a problem. journald deletes only
     # whole files it has moved on from, by when they began, so it moves on daily.
-    services.journald.extraConfig = ''
-      SystemMaxUse=2G
-      MaxRetentionSec=14day
-      MaxFileSec=1day
-    '';
+    services.journald.settings.Journal = {
+      SystemMaxUse = "2G";
+      MaxRetentionSec = "14day";
+      MaxFileSec = "1day";
+    };
   };
 }

@@ -85,6 +85,7 @@ let
       # A disk whose ESP lzbt filled and signed at build time, as on an installed host, with the keys for the boot menu
       # to enroll: the unit that copies them runs only once the system is up.
       image.repart = {
+        enable = true;
         name = "server";
         partitions = {
           esp = {
