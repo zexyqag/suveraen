@@ -7,7 +7,8 @@
 # alerts. A firmware reset to its factory keys is undone from the boot menu, and the key opens again. Each unlock shows
 # the TPM's boot count before the passphrase, and the booted system posts it, at a higher priority when boots in between
 # never unlocked or a TPM restart could hide one. With a credential planted on the boot partition, or Secure Boot off,
-# the key stays sealed and nothing listens. A volume with another key doesn't open, even to the passphrase.
+# the key stays sealed and nothing listens. A volume with another key doesn't open, even to the passphrase. chronyd
+# starts on this firmware, whose hardware clock sends the VM no interrupts.
 { pkgs, module }:
 let
   keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
@@ -381,6 +382,7 @@ pkgs.testers.runNixOSTest {
           server.switch_root()
           server.wait_for_unit("unlock-key-check.service")
           server.wait_for_unit("boot-count.service")
+          server.wait_for_unit("chronyd.service")
           server.succeed("test -b /dev/mapper/crypt-system0")
           quiet()
 

@@ -30,14 +30,18 @@
         # A clock reset to the past (dead RTC battery, board swap) would fail DNSSEC and the servers' certificates,
         # so time could never be fetched; start from the last known time instead.
         extraFlags = [ "-s" ];
+        # With -s, trimming the RTC holds chronyd's start, and every unit after it, until the RTC has interrupted eight
+        # times, with no timeout: under QEMU's UEFI firmware it never does. The kernel keeps the RTC right instead.
+        enableRTCTrimming = false;
         extraConfig = ''
           minsources 2
+          rtcsync
         '';
       };
     }
 
-    # The clock as chrony itself tells it: the kernel's flag, which node_exporter reads, stays unsynchronised under the
-    # RTC trimming chrony does here, and its offset is one chrony doesn't keep.
+    # The clock as chrony itself tells it: the kernel's offset, which node_exporter reads, is one chrony doesn't keep,
+    # and its flag doesn't say when a source last set the clock.
     (lib.mkIf config.suveraen.metrics.enable {
       suveraen.metrics = {
         textfiles.chrony = {
