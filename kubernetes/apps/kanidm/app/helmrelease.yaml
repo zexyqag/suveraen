@@ -23,7 +23,7 @@ spec:
           app:
             image:
               repository: docker.io/kanidm/server
-              tag: 1.12.1@sha256:77198131f28116203e105d2e42214203757d113a694f35de545669e75db5c96f
+              tag: 1.12.4@sha256:d806c9b1ed39ee066b4128afc09d9b5ede5dd815e6b9ee272aef44f21976677f
             env:
               # Also for kanidmd run by exec in the pod, which finds the server's admin socket through it.
               KANIDM_CONFIG: /config/server.toml
