@@ -1149,6 +1149,12 @@ passed() { # tenant, app
     yq ".spec.postBuild.substitute | .HOST + \".\" + .$domain" "$w/$edge.build.yaml"
   done
 }
+# Objects the condition selects that more than one Kustomization applies: each would take the object back from the
+# other on every reconcile.
+applied_twice() { # condition
+  yq ea "[select(.kind != null and ($1)) | .kind + \"/\" + (.metadata.namespace // \"\") + \"/\" + .metadata.name]
+    | .[]" "$rendered"/*.yaml | sort | uniq -d | paste -sd' '
+}
 # What the record of the chart a platform release installs pins at a values path, as <image>:<tag>@<digest>, or none.
 pinned() { # release, values path
   local chart tree
@@ -1294,9 +1300,8 @@ for dir in kubernetes/clusters/*/; do
   for dep in $deps; do
     grep -qxF "$dep" <<<"$known" || fail "$cluster: nothing is named $dep, which a Kustomization depends on"
   done
-  # Each would take the object back from the other on every reconcile.
-  dup=$(yq ea '[select(.kind != null) | .kind + "/" + (.metadata.namespace // "") + "/" + .metadata.name] | .[]' \
-    "$rendered"/*.yaml | sort | uniq -d | paste -sd' ')
+  # Before the walk, whose quota counts would count such an object twice.
+  dup=$(applied_twice '.metadata.namespace != null')
   [ -z "$dup" ] || fail "$cluster: two Kustomizations apply the same object: $dup"
   platform=$(yq ea "[select($fluxks) | select(.metadata.labels.\"suveraen/tenant\" == null) | .metadata.name] | .[]" \
     "$rendered/cluster.yaml")
@@ -2072,6 +2077,10 @@ postgres s3://$t-postgres/ http://rook-ceph-rgw-objects.rook-ceph.svc bucket buc
       [ -z "$bad" ] || fail "$cluster/$name: only the gateway may publish ports: $bad"
     fi
   done <"$w/paths"
+  # After the walk: an app's object without a namespace is the same in each tenant's copy, and the walk names the rule
+  # it breaks.
+  dup=$(applied_twice '.metadata.namespace == null')
+  [ -z "$dup" ] || fail "$cluster: two Kustomizations apply the same object: $dup"
   # Flux would wait forever on a Kustomization that depends on itself, however indirectly.
   yq ea "[select($fluxks) | .metadata.name as \$n | .spec.dependsOn[]?.name | \$n + \" \" + .] | .[]" \
     "$rendered"/*.yaml >"$w/deps"
