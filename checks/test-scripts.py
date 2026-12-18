@@ -23,7 +23,8 @@ def module_code(tree):
     def visit(node, scope, comp):
         yield node, scope, comp
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            # Defaults, decorators and annotations run where the function is made, its body when it is called.
+            # Defaults, decorators and, before Python 3.14, annotations run where the function is made, its body when it
+            # is called.
             args = node.args
             outer = [*args.defaults, *args.kw_defaults]
             if not isinstance(node, ast.Lambda):
@@ -153,9 +154,14 @@ def used_in_place(node, parents, unbound, functions):
     return function is not None and only_calls(function, parameter_of(function, call, node, keyword), parents)
 
 
+def children(table):
+    """A scope's scopes but its annotations', which Python 3.14 makes scopes and nothing in a test script runs."""
+    return [child for child in table.get_children() if child.get_type() != "annotation"]
+
+
 def tables(table):
     yield table
-    for child in table.get_children():
+    for child in children(table):
         yield from tables(child)
 
 
@@ -203,7 +209,7 @@ def scan(source, prelude):
     def deferred(table):
         """The scopes made where the module runs, whose code runs later: a class body runs where it stands, and so does
         a lambda or generator expression used in place."""
-        for child in table.get_children():
+        for child in children(table):
             if child.get_type() == "class" or in_place.get((child.get_name(), child.get_lineno()), False):
                 yield from deferred(child)
             else:

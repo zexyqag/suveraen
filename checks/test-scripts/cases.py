@@ -139,3 +139,19 @@ for tenant in ["a", "b"]:
 
     def finds_a_loop_variable_from_inside_the_loop():
         return tenant
+
+
+# Nothing reads annotations, which Python 3.14 makes scopes of their own.
+Annotated = dict
+annotated: Annotated = {}
+
+
+def passes_a_global_only_its_annotations_name(given: Annotated) -> Annotated:
+    return given
+
+
+class AnnotatedBox:
+    field: Annotated
+
+
+Annotated = list
