@@ -1,10 +1,13 @@
-{ config, ... }:
+{ config, lib, ... }:
 {
   config = {
     assertions = [
       {
-        assertion = config.networking.nameservers == [ ];
-        message = "Hosts resolve names with their own Unbound; networking.nameservers would send queries elsewhere.";
+        # From NixOS 26.11 Unbound's module puts loopback here itself when it resolves local queries.
+        assertion =
+          lib.subtractLists config.services.unbound.settings.server.interface config.networking.nameservers
+          == [ ];
+        message = "Hosts resolve names with their own Unbound; networking.nameservers may name nothing else.";
       }
     ];
 
