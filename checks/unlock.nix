@@ -252,8 +252,7 @@ let
         ${boots nodes.server.suveraen.unlock.bootsPerReboot}
 
         tpm = server.state_dir / "tpm"
-        # Where the start script, and the driver from NixOS 26.11 on, keep the server's EFI variables.
-        variables = server.state_dir / "${nodes.server.system.name}-efi-vars.fd"
+        variables = server.efi_vars_path
         disk = server.state_dir / "disk.qcow2"
         subprocess.run(
             [
@@ -350,7 +349,7 @@ pkgs.testers.runNixOSTest {
       ).stdout)["partitiontable"]
       offset = next(p["start"] for p in table["partitions"] if p["name"] == "esp") * table["sectorsize"]
       esp = f"{disk}@@{offset}"
-      variables = server.state_dir / "${nodes.server.system.name}-efi-vars.fd"
+      variables = server.efi_vars_path
 
       def boot(store, allow_reboot=False, volume="${hostVolume}"):
           shutil.copyfile(store, variables)
