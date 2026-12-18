@@ -117,7 +117,7 @@ let
         (topology nodes)
       ];
       networking.hostId = "8425e349";
-      system.stateVersion = "26.05";
+      system.stateVersion = "26.11";
       # age decrypts the key backup here; for real, that happens on the key holder's machine.
       environment.systemPackages = [
         pkgs.jq

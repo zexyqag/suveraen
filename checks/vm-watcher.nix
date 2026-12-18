@@ -83,7 +83,7 @@ rec {
       });
 
       networking.hostId = "5c1e0a7d";
-      system.stateVersion = "26.05";
+      system.stateVersion = "26.11";
 
       suveraen = {
         storage = {

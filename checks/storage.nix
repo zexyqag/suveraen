@@ -15,7 +15,7 @@ in
   nixpkgs.hostPlatform = "x86_64-linux";
   networking.hostName = "storage";
   networking.hostId = "0400bdef";
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 
   # Only the layout is tested.
   systemd.services.k3s.wantedBy = lib.mkForce [ ];

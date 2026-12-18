@@ -161,7 +161,7 @@ let
       testing.initrdBackdoor = unlock ? sealedHostKey;
 
       networking.hostId = "0400bdef";
-      system.stateVersion = "26.05";
+      system.stateVersion = "26.11";
 
       suveraen = {
         adminKeys = [ keys.snakeOilEd25519PublicKey ];

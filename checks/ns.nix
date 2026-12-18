@@ -9,7 +9,7 @@
   nixpkgs.hostPlatform = "x86_64-linux";
   networking.hostName = "example-ns";
   networking.hostId = "7d3a51c2";
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 
   suveraen = {
     adminKeys = [

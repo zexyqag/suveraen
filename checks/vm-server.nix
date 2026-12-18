@@ -52,7 +52,7 @@
   systemd.timers.nix-gc.enable = false;
 
   networking.hostId = "0400bdef";
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 
   suveraen = {
     storage = {

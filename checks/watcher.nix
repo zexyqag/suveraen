@@ -10,7 +10,7 @@
   nixpkgs.hostPlatform = "x86_64-linux";
   networking.hostName = "example-watcher";
   networking.hostId = "5c1e0a7d";
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 
   suveraen = {
     adminKeys = [
