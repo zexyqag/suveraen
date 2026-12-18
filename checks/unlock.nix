@@ -251,7 +251,8 @@ let
         ${boots nodes.server.suveraen.unlock.bootsPerReboot}
 
         tpm = server.state_dir / "tpm"
-        variables = server.state_dir / "efi-vars.fd"
+        # Where the start script, and the driver from NixOS 26.11 on, keep the server's EFI variables.
+        variables = server.state_dir / "${nodes.server.system.name}-efi-vars.fd"
         disk = server.state_dir / "disk.qcow2"
         subprocess.run(
             [
@@ -271,7 +272,7 @@ let
             " && mkdir -p /root/.ssh && echo \"[server]:2222 $(cat ${transitionKey}.pub)\" > /root/.ssh/known_hosts"
         )
         # For the server: every machine started from here on takes these.
-        os.environ.update({"NIX_DISK_IMAGE": str(disk), "NIX_EFI_VARS": str(variables), "NIX_SWTPM_DIR": str(tpm)})
+        os.environ.update({"NIX_DISK_IMAGE": str(disk), "NIX_SWTPM_DIR": str(tpm)})
 
         with subtest("In setup mode the boot menu enrolls the host's keys, and the transition key unlocks the disks"):
             server.start(allow_reboot=True)
@@ -348,7 +349,7 @@ pkgs.testers.runNixOSTest {
       ).stdout)["partitiontable"]
       offset = next(p["start"] for p in table["partitions"] if p["name"] == "esp") * table["sectorsize"]
       esp = f"{disk}@@{offset}"
-      variables = server.state_dir / "efi-vars.fd"
+      variables = server.state_dir / "${nodes.server.system.name}-efi-vars.fd"
 
       def boot(store, allow_reboot=False, volume="${hostVolume}"):
           shutil.copyfile(store, variables)
@@ -402,7 +403,7 @@ pkgs.testers.runNixOSTest {
           " && echo \"[server]:2222 $(cat ${sealing}/ssh_host_ed25519_key.pub)\" > /root/.ssh/known_hosts"
       )
       # For the server: every machine started from here on takes these.
-      os.environ.update({"NIX_DISK_IMAGE": str(disk), "NIX_EFI_VARS": str(variables), "NIX_SWTPM_DIR": str(tpm)})
+      os.environ.update({"NIX_DISK_IMAGE": str(disk), "NIX_SWTPM_DIR": str(tpm)})
 
       with subtest("A genuine boot opens the host key; an unlock-only key gets no port forwarding at boot"):
           boot("${sealing}/efi-vars.fd")
