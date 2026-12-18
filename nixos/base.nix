@@ -41,6 +41,9 @@ in
     };
 
     networking.nftables.enable = true;
+    # Rules that accept by source address trust a pod's address only because it can't arrive on the uplink, and
+    # NixOS 26.11 makes loose the default.
+    networking.firewall.checkReversePath = "strict";
 
     nix = {
       channel.enable = false;

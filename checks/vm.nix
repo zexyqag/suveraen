@@ -907,6 +907,8 @@ pkgs.testers.runNixOSTest {
           )
           ports = server.succeed("kubectl -n probe logs host-ports").splitlines()
           assert not [line for line in host_ports if line not in ports], ports
+          # Those that trust a pod's address hold only while the reverse-path filter is strict, whatever the default.
+          server.succeed("nft list chain inet nixos-fw rpfilter | grep -F 'fib saddr . mark . iif '")
 
       with subtest("What a pod or the host sends to the Services' ranges that kube-proxy doesn't translate is refused at once and goes nowhere"):
           # A Service without endpoints, a port the cluster's DNS doesn't serve and, as for a Service kube-proxy hasn't
