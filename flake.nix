@@ -53,6 +53,22 @@
         text = builtins.readFile ./release/flux-images.sh;
       };
 
+      # At a version of the servers' Kanidm client: their own for the app, others for its check.
+      kanidm-image =
+        version:
+        pkgs.writeShellApplication {
+          name = "kanidm-image";
+          runtimeInputs = with pkgs; [
+            git
+            yq-go
+            regclient
+            coreutils
+            gnugrep
+          ];
+          runtimeEnv.KANIDM_VERSION = version;
+          text = builtins.readFile ./release/kanidm-image.sh;
+        };
+
       charts = pkgs.writeShellApplication {
         name = "charts";
         runtimeInputs = with pkgs; [
@@ -97,7 +113,8 @@
         kubernetes = ./kubernetes;
       };
 
-      # The Kanidm client the servers run, whose version every tenant's Kanidm runs (checks/render.sh).
+      # The Kanidm client the servers run, whose version every tenant's Kanidm runs (checks/render.sh,
+      # release/kanidm-image.sh).
       inherit (server.suveraen.idm) kanidm;
 
       netbird = import ./checks/netbird.nix;
@@ -145,6 +162,14 @@
           meta.description = "Pin each image Flux runs to a digest signed by Flux's release workflow";
         };
 
+        # `nix run .#kanidm-image`: pin Kanidm's image to the version of the Kanidm client the servers build, as
+        # update.yml does after updating the lock.
+        kanidm-image = {
+          type = "app";
+          program = pkgs.lib.getExe (kanidm-image kanidm.version);
+          meta.description = "Pin the image each tenant's Kanidm runs to the version of the servers' Kanidm client";
+        };
+
         # `nix run .#charts -- add|bump|image ...`: vendor a chart or declare its images, as update.yml does when given
         # lines of arguments.
         charts = {
@@ -170,6 +195,10 @@
           inherit pkgs charts;
           kubernetes = ./kubernetes;
           release = ./release;
+        };
+        kanidm-image = import ./checks/kanidm-image.nix {
+          inherit pkgs kanidm-image;
+          helmRelease = ./kubernetes/apps/kanidm/app/helmrelease.yaml;
         };
         render = import ./checks/render.nix {
           inherit

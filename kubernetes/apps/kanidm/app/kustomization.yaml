@@ -6,3 +6,26 @@ resources:
   - ./migrations.yaml
   - ./volsync.yaml
   - ./helmrelease.yaml
+# The tag of Kanidm's image, in a file of its own, the one here the nightly update may change: the version of the
+# Kanidm client the servers run, by its digest (release/kanidm-image.sh).
+configMapGenerator:
+  - name: kanidm-image
+    envs:
+      - ./image.env
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        config.kubernetes.io/local-config: "true"
+replacements:
+  - source:
+      kind: ConfigMap
+      name: kanidm-image
+      fieldPath: data.tag
+    targets:
+      - select:
+          kind: HelmRelease
+          name: kanidm
+        fieldPaths:
+          - spec.values.controllers.kanidm.containers.app.image.tag
+        options:
+          create: true

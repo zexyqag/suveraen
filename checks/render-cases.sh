@@ -418,7 +418,7 @@ S=apps/hello/sso/configmap.yaml
 M=apps/kanidm/app/migrations.yaml
 I=apps/kanidm/app/helmrelease.yaml
 refuses kanidm-image-version "Kanidm runs docker.io/kanidm/server at the version of the Kanidm client the platform" \
-  "sed -i -E 's|tag: [0-9.]+@|tag: 0.0.0@|' $I"
+  "sed -i 's|^tag=[0-9.]*@|tag=0.0.0@|' apps/kanidm/app/image.env"
 config="Kanidm serves the host passed through to it, as its domain and origin"
 refuses kanidm-address-info "$config" \
   "sed -i 's|    thread_count = 2|&\n    http_client_address_info.x-forward-for = [\"10.42.0.0/16\"]|' apps/kanidm/app/configmap.yaml"

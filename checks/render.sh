@@ -1731,7 +1731,7 @@ postgres s3://$t-postgres/ http://rook-ceph-rgw-objects.rook-ceph.svc bucket buc
             | .repository + ":" + .tag] | join(" ")' "$file")
           [[ $image =~ ^docker[.]io/kanidm/server:${KANIDM_VERSION//./[.]}@sha256:[0-9a-f]{64}$ ]] \
             || fail "$cluster/$name: Kanidm runs docker.io/kanidm/server at the version of the Kanidm client the" \
-              "platform builds, $KANIDM_VERSION: $image"
+              "platform builds, $KANIDM_VERSION, which nix run .#kanidm-image pins: $image"
           # The platform's migrations and those of every app that may sign in to it, as a tenant runs it.
           want=$(for dir in kubernetes/apps/*/sso/; do
             [ ! -d "$dir" ] || printf ',{"configMap":{"name":"sso-%s","optional":true}}' "$(basename "${dir%/sso/}")"

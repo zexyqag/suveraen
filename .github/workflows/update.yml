@@ -37,9 +37,30 @@ jobs:
           ref: ${{ env.BRANCH }}
           persist-credentials: false
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
-      - if: inputs.charts == ''
-        run: nix flake update
-      # With the new lock's Flux, so its images' pins come in the same commit.
+      # Render holds Kanidm's image to the Kanidm client nixpkgs brings. While no image of a new one is published,
+      # nixpkgs stays where the branch has it and the other inputs move; the next night tries again, and the servers
+      # alert once the nixpkgs they lock is old.
+      - id: lock
+        if: inputs.charts == ''
+        run: |
+          nix flake update
+          message="flake.lock: update inputs"
+          status=0
+          move=$(nix run .#kanidm-image) || status=$?
+          if [ "$status" = 3 ]; then
+            git show HEAD:flake.lock > "$RUNNER_TEMP/held.lock"
+            jq --slurpfile held "$RUNNER_TEMP/held.lock" \
+              '.nodes[.nodes.root.inputs.nixpkgs] = ($held[0] | .nodes[.nodes.root.inputs.nixpkgs])' flake.lock \
+              > "$RUNNER_TEMP/flake.lock"
+            mv "$RUNNER_TEMP/flake.lock" flake.lock
+            message+=" but nixpkgs, whose Kanidm has no image yet"
+          elif [ "$status" != 0 ]; then
+            exit "$status"
+          elif [ -n "$move" ]; then
+            message="$move, with the lock update that brings its client"
+          fi
+          echo "message=$message" >> "$GITHUB_OUTPUT"
+      # With the final lock's Flux, so its images' pins come in the same commit.
       - if: inputs.charts == ''
         run: nix run .#flux-images
       # Each line's words are arguments, never code; the lines are the loop's input, not the tool's.
@@ -55,13 +76,14 @@ jobs:
       - id: changes
         env:
           CHARTS: ${{ inputs.charts }}
+          LOCK: ${{ steps.lock.outputs.message }}
         run: |
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # Named from the records, not from the lines given.
           if [ -n "$CHARTS" ]; then
             message=$(nix run .#charts -- summary)
           else
-            message="flake.lock: update inputs"
+            message=$LOCK
           fi
           echo "message=$message" >> "$GITHUB_OUTPUT"
           git add -A
@@ -124,7 +146,7 @@ jobs:
           if [ -n "$CHARTS" ]; then
             allowed='kubernetes/platform/[^/]+/vendor/.+|release/chart-keys/[0-9A-F]{40}\.asc'
           else
-            allowed='flake\.lock|nixos/flux-images\.json'
+            allowed='flake\.lock|nixos/flux-images\.json|kubernetes/apps/kanidm/app/image\.env'
           fi
           changes=$(git diff --cached --raw --no-renames)
           while IFS= read -r change; do
@@ -135,6 +157,21 @@ jobs:
               exit 1
             fi
           done <<< "$changes"
+          # Of Kanidm's image, only its tag, and only to a newer version by its digest: a version keeps the digest it
+          # was first pinned at, and Kanidm supports no downgrade. Held to the bytes too, as $(...) drops NULs and
+          # final newlines.
+          pin=kubernetes/apps/kanidm/app/image.env
+          if ! git diff --cached --quiet -- "$pin"; then
+            tag='^tag=([0-9]+[.][0-9]+[.][0-9]+)@sha256:[0-9a-f]{64}$'
+            [[ $(git show "HEAD:$pin") =~ $tag ]]
+            was=${BASH_REMATCH[1]}
+            is=$(git show ":$pin")
+            if ! [[ $is =~ $tag ]] || ! cmp -s <(git show ":$pin") <(echo "$is") ||
+              ! printf '%s\n' "$was" "${BASH_REMATCH[1]}" | sort -CuV; then
+              echo "The update changes $pin to other than tag=<newer version>@sha256:<digest>." >&2
+              exit 1
+            fi
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "$MESSAGE"
