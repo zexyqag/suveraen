@@ -5,8 +5,9 @@
 # directory of the clone, while added, moved, deleted and restored ones pass, the vendored charts a release changes
 # with their versions, signers and sources, a moved one where it went and where it was, a tree or images file changed
 # without its record flagged, the images their records pin that change with their tags, signers, values and guards, a
-# note on when each part of a release that changes both nixos/ and kubernetes/ applies, and refusals while checks fail
-# or can't be read.
+# note on when each part of a release that changes both nixos/ and kubernetes/ applies, and refusals until the newest
+# of the candidate's own runs of the checks has passed: while they can't all be read, while it has none but a pull
+# request's or another commit's, and while the newest still runs or failed beside an older one that passed.
 { pkgs, approve }:
 pkgs.runCommand "approve-test"
   {
@@ -311,29 +312,75 @@ pkgs.runCommand "approve-test"
     stage "echo four > four" four
     refused
 
-    # On GitHub, a release needs every check on the candidate to have passed. A local server stands in for its API,
-    # and git reaches the scratch remote through insteadOf.
+    # On GitHub, a release needs the newest of the candidate's own runs of the checks to have passed. A local server
+    # stands in for its API, whose log shows the queries it ignores, and git reaches the scratch remote through
+    # insteadOf.
     mkdir -p ../api
-    python3 -m http.server --bind 127.0.0.1 --directory ../api 8008 > /dev/null 2>&1 &
+    python3 -m http.server --bind 127.0.0.1 --directory ../api 8008 > /dev/null 2> ../requests &
     for _ in $(seq 50); do curl -fs http://127.0.0.1:8008/ > /dev/null && break; sleep 0.2; done
     export GITHUB_API_URL=http://127.0.0.1:8008
     git config url.$keys/remote.git.insteadOf https://github.com/test/suveraen
     git remote set-url origin https://github.com/test/suveraen
     git config user.signingkey $keys/new
-    runs() { mkdir -p ../api/repos/test/suveraen/commits/$(git rev-parse HEAD) && echo "$1" > ../api/repos/test/suveraen/commits/$(git rev-parse HEAD)/check-runs; }
+    api=../api/repos/test/suveraen/actions
+    # checks_run <commit> <ID> <event> <status> <conclusion>, in its second attempt, with one job alike
+    checks_run() {
+      mkdir -p $api/runs/$2/attempts/2
+      printf '{"total_count":1,"jobs":[{"name":"build","status":"%s","conclusion":%s}]}' $4 $5 \
+        > $api/runs/$2/attempts/2/jobs
+      printf '{"id":%s,"run_number":%s,"run_attempt":2,"head_sha":"%s","event":"%s","status":"%s","conclusion":%s,' \
+        $2 $2 $1 $3 $4 $5
+      printf '"html_url":"https://github.com/test/suveraen/actions/runs/%s"}' $2
+    }
+    # runs <total_count> [<checks_run>...]
+    runs() {
+      local count=$1 IFS=,
+      shift
+      mkdir -p $api/workflows/check.yml
+      echo "{\"total_count\":$count,\"workflow_runs\":[$*]}" > $api/workflows/check.yml/runs
+    }
     stage "echo seven > seven" seven
+    candidate=$(git rev-parse HEAD)
     refused
     grep -q "Couldn't read the checks" ../out
-    runs '{"check_runs":[{"name":"check","conclusion":"success"},{"name":"e2e","status":"in_progress","conclusion":null}]}'
+    grep -q "check.yml/runs?head_sha=$candidate&" ../requests
+    runs 0
     refused
+    grep -q "haven't run on $candidate itself" ../out
+    runs 1 "$(checks_run "$(git rev-parse HEAD^)" 1 push completed '"success"')"
+    refused
+    grep -q "haven't run" ../out
+    runs 1 "$(checks_run $candidate 2 pull_request completed '"success"')"
+    refused
+    grep -q "haven't run" ../out
+    runs 2 "$(checks_run $candidate 4 push in_progress null)" "$(checks_run $candidate 3 push completed '"success"')"
+    refused
+    grep -qx "  build: in_progress" ../out
     grep -q "Not every check" ../out
-    runs '{"check_runs":[{"name":"check","conclusion":"failure"}]}'
+    # Oldest first: the newest counts wherever GitHub lists it.
+    runs 2 "$(checks_run $candidate 5 push completed '"success"')" \
+      "$(checks_run $candidate 6 workflow_dispatch completed '"failure"')"
     refused
-    runs '{"check_runs":[]}'
+    grep -qx "  build: failure" ../out
+    grep -q "Not every check" ../out
+    # Not given whole: a list of runs cut short, an answer that isn't one, and the newest run's jobs cut short.
+    runs 101 "$(checks_run $candidate 7 push completed '"success"')"
     refused
-    runs '{"check_runs":[{"name":"check","conclusion":"success"},{"name":"e2e","conclusion":"skipped"}]}'
-    echo release | approve
+    grep -q "Couldn't read the checks" ../out
+    echo '{"message":"Moved Permanently"}' > $api/workflows/check.yml/runs
+    refused
+    grep -q "Couldn't read the checks" ../out
+    runs 1 "$(checks_run $candidate 7 push completed '"success"')"
+    sed -i 's/"total_count":1/"total_count":2/' $api/runs/7/attempts/2/jobs
+    refused
+    grep -q "Couldn't read the checks" ../out
+    runs 3 "$(checks_run $candidate 10 pull_request completed '"failure"')" \
+      "$(checks_run $candidate 9 workflow_dispatch completed '"success"')" \
+      "$(checks_run $candidate 8 push completed '"failure"')"
+    echo release | approve > ../out
     released
+    grep -qx "Checks, from https://github.com/test/suveraen/actions/runs/9/attempts/2:" ../out
+    grep -qx "  build: success" ../out
 
     git config approve.command | grep -q "ref=main&publicKeys="
     touch $out

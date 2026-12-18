@@ -7,6 +7,7 @@ remote=origin
 candidate_branch=staging
 release_branch=main
 signers_file=release/signers
+checks_workflow=check.yml
 
 first=false
 if [ "${1:-}" = --first-release ]; then
@@ -82,11 +83,22 @@ echo "Candidate: $candidate"
 url=$(git config --get "remote.$remote.url")
 if [[ $url =~ github\.com[:/]([^/]+)/([^/]+)$ ]]; then
   repo="${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}"
-  runs=$(curl -fsS "${GITHUB_API_URL:-https://api.github.com}/repos/$repo/commits/$candidate/check-runs?per_page=100") ||
-    die "Couldn't read the checks of $candidate. Look at https://github.com/$repo/commits/$candidate and try again."
-  echo "Checks:"
-  jq -r '.check_runs[] | "  \(.name): \(.conclusion // .status)"' <<<"$runs" | clean
-  jq -e '.check_runs | length > 0 and all(.conclusion | IN("success", "neutral", "skipped"))' <<<"$runs" >/dev/null ||
+  api="${GITHUB_API_URL:-https://api.github.com}/repos/$repo/actions"
+  unread="Couldn't read the checks of $candidate. Look at https://github.com/$repo/actions/workflows/$checks_workflow and try again."
+  # The newest of the candidate's own runs of the checks judges it. GitHub shows checks of other trees on the commit
+  # too: the update's, of the change it's about to push, and a pull request's run, of its merge with the base.
+  # Only a list given whole, with its count, says which run is newest: curl -f lets a redirect's body through.
+  { runs=$(curl -fsS "$api/workflows/$checks_workflow/runs?head_sha=$candidate&per_page=100") &&
+    jq -e '(.total_count | numbers) <= (.workflow_runs | arrays | length)' <<<"$runs" >/dev/null; } || die "$unread"
+  run=$(jq -c --arg sha "$candidate" '[.workflow_runs[] | select(.head_sha == $sha)
+    | select(.event | IN("push", "workflow_dispatch"))] | max_by(.run_number) // empty' <<<"$runs")
+  [ -n "$run" ] || die "The checks haven't run on $candidate itself yet. Release once they have passed."
+  # The jobs of the attempt that judges it, should another start meanwhile.
+  { jobs=$(curl -fsS "$api/runs/$(jq -r '"\(.id)/attempts/\(.run_attempt)"' <<<"$run")/jobs?per_page=100") &&
+    jq -e '(.total_count | numbers) <= (.jobs | arrays | length)' <<<"$jobs" >/dev/null; } || die "$unread"
+  echo "Checks, from $(jq -r '"\(.html_url)/attempts/\(.run_attempt)"' <<<"$run" | clean):"
+  jq -r '.jobs[] | "  \(.name): \(.conclusion // .status)"' <<<"$jobs" | clean
+  jq -e '.status == "completed" and .conclusion == "success"' <<<"$run" >/dev/null ||
     die "Not every check on $candidate has passed. Release once they have."
 fi
 
