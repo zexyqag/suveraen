@@ -483,7 +483,7 @@ pkgs.testers.runNixOSTest {
               client.wait_until_succeeds(f"kdig @{servers[n]} +short A www.one.test | grep -q 192.0.2.80", timeout=60)
           ns1.succeed("journalctl -u knot | grep -q 'one.test.\\] IXFR, incoming'")
 
-      def check(ok, contains=None, everywhere=False):
+      def check(failure=None, everywhere=False):
           ns1.succeed("systemctl start dns-check")
           results = {}
           for zone in top + [acme]:
@@ -491,12 +491,12 @@ pkgs.testers.runNixOSTest {
               r = ns1.succeed(f"curl -fsS http://127.0.0.1:8080/api/v1/endpoints/{key}/statuses | jq -c '.results[-1]'")
               results[zone] = r
           bad = {z: r for z, r in results.items() if '"success":false' in r}
-          if ok:
+          if failure is None:
               assert not bad, bad
           elif everywhere:
-              assert len(bad) == len(results) and all(contains in r for r in bad.values()), results
+              assert len(bad) == len(results) and all(failure in r for r in bad.values()), results
           else:
-              assert bad and any(contains in r for r in bad.values()), results
+              assert bad and any(failure in r for r in bad.values()), results
 
       with subtest("The watcher's check runs on a timer, passes, and catches a lagging nameserver, a wrong DS, old signatures and a copy it can't read"):
           ns1.wait_for_unit("gatus.service")
@@ -504,22 +504,22 @@ pkgs.testers.runNixOSTest {
           # From here on the test runs the check itself.
           ns1.succeed("systemctl is-active dns-check.timer && systemctl stop dns-check.timer")
           ns1.wait_until_succeeds("systemctl show -p ActiveState --value dns-check.service | grep -qx -e inactive -e failed")
-          check(True)
+          check()
           ns2.succeed(f"knotc zone-freeze {acme}")
           assert accepted(update("${ip "signer"}", f"add _acme-challenge.{label} 60 TXT token2\\n", key))
-          check(False, "serials differ")
+          check("serials differ")
           ns2.succeed(f"knotc zone-thaw {acme}")
           in_sync(acme, signer, "${ip "signer"}")
           client.succeed("knotc zone-begin test && knotc zone-set test one 60 DS 12345 13 2 " + "00" * 32 + " && knotc zone-commit test")
-          check(False, "publishes DS")
+          check("publishes DS")
           client.succeed("knotc zone-begin test && knotc zone-unset test one DS && knotc zone-commit test")
-          check(True)
+          check()
           ns1.succeed("date -s @$(( $(date +%s) + 20 * 86400 ))")
-          check(False, "signature expires")
+          check("signature expires")
           ns1.succeed("date -s @$(( $(date +%s) - 20 * 86400 ))")
           # Every zone still gets its report.
           ns1.succeed("systemctl stop knot")
-          check(False, "can't transfer the zone from this server", everywhere=True)
+          check("can't transfer the zone from this server", everywhere=True)
           ns1.succeed("systemctl start knot")
           for zone in top + [acme]:
               in_sync(zone, signer, "${ip "signer"}")
