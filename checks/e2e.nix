@@ -344,29 +344,10 @@ let
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./push-relay.py);
 
-  # The driver's builder gets the script in an environment variable, which holds no more than 128 KiB, so each driver,
-  # the interactive one and the one the test's own run uses too, gets its attributes from a file instead.
-  runTest =
-    args:
-    let
-      test = pkgs.testers.runNixOSTest args;
-      structured =
-        priority: driver: lib.mkOverride priority (driver.overrideAttrs { __structuredAttrs = true; });
-    in
-    test.extend {
-      modules = [
-        {
-          driver = structured 50 test.config.driver;
-          # The interactive test is this whole test again, with its own driver over this one.
-          interactive.driver = structured 40 test.config.interactive.driver;
-        }
-      ];
-    };
-
   # Below the CI job's limit, so the waits in the script run out first and print what went wrong.
   globalTimeout = 15000;
 in
-runTest {
+pkgs.testers.runNixOSTest {
   name = "suveraen-e2e";
   inherit globalTimeout;
 
