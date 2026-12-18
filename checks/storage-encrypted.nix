@@ -84,13 +84,16 @@ makeDiskoTest {
     machine.succeed("install -D -m 600 ${keys}/keys/db/db.key /mnt/var/lib/sbctl/keys/db/db.key")
     machine.succeed("install -D -m 600 ${keys}/keys/db/db.pem /mnt/var/lib/sbctl/keys/db/db.pem")
   '';
-  # One passphrase opens both disks: systemd-cryptsetup tries it on the second. The console's log is polled:
-  # wait_for_console_text, given a timeout, reads one line a second and falls behind.
+  # One passphrase opens both disks: systemd-cryptsetup tries it on the second.
   bootCommands = ''
-    retry(lambda _: "Please enter passphrase for disk" in machine.get_console_log(), 600)
+    import datetime as dt
+
+    machine.wait_for_console_text("Please enter passphrase for disk", timeout=dt.timedelta(minutes=10))
     machine.send_console("${passphrase}\n")
   '';
   extraTestScript = ''
+    import datetime as dt
+
     # An ESP on each disk, and no BIOS boot partition.
     for disk in ["vda", "vdb"]:
         types = machine.succeed(f"lsblk -nro PARTTYPE /dev/{disk}").split()
@@ -133,11 +136,12 @@ makeDiskoTest {
 
     def boot(m):
         m.start()
-        retry(lambda _: "Please enter passphrase for disk" in m.get_console_log(), 600)
+        m.wait_for_console_text("Please enter passphrase for disk", timeout=dt.timedelta(minutes=10))
         m.send_console("${passphrase}\n")
-        ends = [f'{end} Import ZFS pool "rpool"' for end in ["Dependency failed for", "Failed to start", "Finished"]]
-        retry(lambda _: any(end in m.get_console_log() for end in ends), 600)
-        assert ends[-1] in m.get_console_log(), "rpool was not imported"
+        m.wait_for_console_text(
+            '(Dependency failed for|Failed to start|Finished) Import ZFS pool "rpool"', timeout=dt.timedelta(minutes=10)
+        )
+        assert 'Finished Import ZFS pool "rpool"' in m.get_console_log(), "rpool was not imported"
         m.wait_for_unit("multi-user.target")
 
     def online(m):
