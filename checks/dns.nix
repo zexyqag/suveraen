@@ -243,7 +243,6 @@ pkgs.testers.runNixOSTest {
           allowedUDPPorts = [ 53 ];
         };
         environment.systemPackages = [
-          pkgs.unbound
           pebblePackage
           pkgs.lego
           pkgs.curl
