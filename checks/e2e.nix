@@ -884,7 +884,7 @@ runTest {
       import shlex
       import time
       import uuid
-      from collections.abc import Iterator
+      from collections.abc import Generator
       from contextlib import contextmanager
       from datetime import datetime
       from urllib.parse import parse_qs, quote, urlsplit
@@ -898,7 +898,7 @@ runTest {
               self.took: list[tuple[int, str]] = []
 
           @contextmanager
-          def subtest(self, name: str, attributes: dict[str, str] = {}) -> Iterator[None]:
+          def subtest(self, name: str, attributes: dict[str, str] = {}) -> Generator[None]:
               start = time.monotonic()
               try:
                   yield
@@ -906,7 +906,7 @@ runTest {
                   self.took.append((round(time.monotonic() - start), name[:60]))
 
           @contextmanager
-          def nested(self, message: str, attributes: dict[str, str] = {}) -> Iterator[None]:
+          def nested(self, message: str, attributes: dict[str, str] = {}) -> Generator[None]:
               yield
 
           def ignore(self, *args: object, **kwargs: object) -> None:
