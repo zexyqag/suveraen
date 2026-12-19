@@ -429,7 +429,9 @@ pkgs.testers.runNixOSTest {
           assert unlocked() == [posted(genuine)], alerts_sent()
 
       with subtest("An unlock-only key can't log in to the running system"):
-          login = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes"
+          # -n: stdin is the console the driver talks over, which ssh would read until the session closes, after its
+          # output has already ended: it could send the driver's next line to the server.
+          login = "ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes"
           client.succeed(f"{login} -i /root/admin server true")
           client.fail(f"{login} -i /root/unlock server true")
           server.shutdown()
