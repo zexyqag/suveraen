@@ -822,11 +822,13 @@ in
     services.logind.settings.Login.InhibitDelayMaxSec = lib.foldl' (
       sum: group: sum + group.shutdownGracePeriodSeconds
     ) 30 shutdownGroups;
-    # A switch applies it at once. The kubelet it restarts would otherwise find the old limit and write its own, the
-    # bare sum, to /etc/systemd/logind.conf.d, where it would stay.
-    systemd.services.systemd-logind.reloadTriggers = [
-      config.environment.etc."systemd/logind.conf".source
-    ];
+    # A switch reloads logind with it at once (reloadIfChanged makes the trigger's restart a reload). The kubelet it
+    # restarts would otherwise find the old limit and write its own, the bare sum, to /etc/systemd/logind.conf.d, where
+    # it would stay.
+    systemd.services.systemd-logind = {
+      reloadIfChanged = true;
+      restartTriggers = [ config.environment.etc."systemd/logind.conf".source ];
+    };
 
     # An hour past when the next snapshot was due.
     suveraen.checks.files.etcd-snapshots = {
