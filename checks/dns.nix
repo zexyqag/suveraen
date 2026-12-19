@@ -466,12 +466,12 @@ pkgs.testers.runNixOSTest {
           )
           client.wait_until_succeeds("curl -fsS --cacert ${certs.ca.cert} https://${certs.domain}:14000/dir")
           # As cert-manager does: follow the CNAME, update the ACME zone on the signer with its key, wait until the
-          # published servers have the answer.
+          # resolver has the answer (lego asks the published servers too).
           client.succeed(
-              "LEGO_CA_CERTIFICATES=${certs.ca.cert} RFC2136_NAMESERVER=${ip "signer"} RFC2136_TSIG_KEY=acme-update"
-              f" RFC2136_TSIG_SECRET={key} RFC2136_TSIG_ALGORITHM=hmac-sha256. RFC2136_PROPAGATION_TIMEOUT=300"
-              " lego --server https://${certs.domain}:14000/dir --accept-tos --email hostmaster@example.test"
-              " --dns rfc2136 --dns.resolvers 127.0.0.1:53 --domains idm.one.test --path /tmp/lego run"
+              "LEGO_CA_CERTIFICATES=${certs.ca.cert} DNSUPDATE_NAMESERVER=${ip "signer"} DNSUPDATE_TSIG_KEY=acme-update"
+              f" DNSUPDATE_TSIG_SECRET={key} DNSUPDATE_TSIG_ALGORITHM=hmac-sha256. DNSUPDATE_PROPAGATION_TIMEOUT=300"
+              " lego run --server https://${certs.domain}:14000/dir --accept-tos --email hostmaster@example.test"
+              " --dns dnsupdate --dns.resolvers 127.0.0.1:53 --domains idm.one.test --path /tmp/lego"
           )
           client.succeed("test -s /tmp/lego/certificates/idm.one.test.crt")
           client.succeed("systemctl stop pebble")
