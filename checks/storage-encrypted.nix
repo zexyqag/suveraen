@@ -1,12 +1,13 @@
 # An encrypted server's disk layout as disko installs it on two blank disks, booted through lanzaboote: no BIOS boot
 # partition, the passphrase typed at the console opens both system disks, each as the volume whose key the host names,
 # with the ids disko printed for them, under rpool's mirror, which is imported from those volumes alone, and the boot
-# partition is a RAID1 array that holds the signed boot files and the Secure Boot keys for enrolling, and no random
-# seed, which the boot loader would rewrite on one half alone. With the first disk taken out, the second boots alone and
-# rpool comes up degraded on its volume, not on a logical volume that goes by the first's volume name and holds a pool
-# named rpool; with the disk back, the next boot attaches it and the mirror catches up. A volume of another key on the
-# second disk, made with the same passphrase, doesn't open, and rpool comes up degraded on the first, with what it had
-# missed. The VM's firmware has no Secure Boot, so nothing is enrolled here.
+# partition is a RAID1 array that holds the signed boot files and the Secure Boot keys for enrolling, and in place of a
+# random seed, which the boot loader would rewrite on one half alone, an empty read-only file that tells it to keep
+# none, on both halves. With the first disk taken out, the second boots alone and rpool comes up degraded on its volume,
+# not on a logical volume that goes by the first's volume name and holds a pool named rpool; with the disk back, the
+# next boot attaches it and the mirror catches up. A volume of another key on the second disk, made with the same
+# passphrase, doesn't open, and rpool comes up degraded on the first, with what it had missed. The VM's firmware has no
+# Secure Boot, so nothing is enrolled here.
 {
   pkgs,
   nixosSystem,
@@ -116,10 +117,15 @@ makeDiskoTest {
     for name in ["PK", "KEK", "db", "dbx"]:
         machine.succeed(f"cmp /boot/loader/keys/auto/{name}.auth ${keys}/auth/{name}.auth")
 
-    # systemd's seed unit ran and found no ESP to write a seed to, the array being no GPT partition.
-    machine.succeed("test $(systemctl show -P ConditionResult systemd-boot-random-seed.service) = yes")
-    machine.succeed("test $(systemctl show -P Result systemd-boot-random-seed.service) = success")
-    machine.succeed("test ! -e /boot/loader/random-seed")
+    # No unit writes a seed through the array or sets the system token for one, and the boot loader, having started from
+    # one half, left the file on each as made at install.
+    machine.succeed("test $(systemctl show -P LoadState systemd-boot-random-seed.service) = masked")
+    machine.succeed("test ! -e /sys/firmware/efi/efivars/LoaderSystemToken-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")
+    machine.succeed("find /boot/loader/random-seed -size 0 ! -perm /222 | grep -q .")
+    for disk in ["system0", "system1"]:
+        seed = f"-i /dev/disk/by-partlabel/disk-{disk}-esp ::/loader/random-seed"
+        assert "R" in machine.succeed(f"${pkgs.mtools}/bin/mattrib {seed}").split("::")[0], disk
+        assert machine.succeed(f"${pkgs.mtools}/bin/mtype {seed}") == "", disk
 
     # The ids from the volumes' headers and the passphrase, which disko printed at install, are those the boot took.
     ids = machine.succeed("echo ${passphrase} | suveraen-volume-key-ids").split()

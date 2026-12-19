@@ -136,8 +136,8 @@ let
       [ -z "$(find /boot/loader/keys -mindepth 1 -maxdepth 1 ! -name auto 2>/dev/null)" ] \
         || problems+=("The boot partition offers Secure Boot keys other than auto.")
       ${lib.optionalString mirrored ''
-        [ ! -e /boot/loader/random-seed ] \
-          || problems+=("/boot/loader/random-seed exists: the boot loader rewrites it on one half of the mirrored boot partition.")
+        [ -n "$(find /boot/loader/random-seed -size 0 ! -perm /222 2>/dev/null)" ] \
+          || problems+=("/boot/loader/random-seed isn't the empty read-only file that keeps the boot loader from writing a seed to one half of the mirrored boot partition.")
         md=/sys/block/$(basename "$(readlink -f ${bootDevice})")/md
         # Something that wrote to one half from outside the array would boot from that half unseen; while the array
         # resyncs, mdadm's own alerts speak.

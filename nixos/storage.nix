@@ -453,7 +453,21 @@ in
             type = "mdadm";
             level = 1;
             metadata = "1.0";
-            content = bootFilesystem;
+            content = bootFilesystem // {
+              # systemd-boot writes its random seed through the firmware, so to the half it booted from, unless the file
+              # is read-only. Made before the firmware first reads the array; a format pass that finds it only reads.
+              postCreateHook =
+                let
+                  m = "${pkgs.mtools}/bin";
+                in
+                ''
+                  if ! ${m}/mdir -b -i "$device" ::/loader/random-seed >/dev/null 2>&1; then
+                    ${m}/mdir -b -i "$device" ::/loader >/dev/null 2>&1 || ${m}/mmd -i "$device" ::/loader
+                    ${m}/mcopy -i "$device" /dev/null ::/loader/random-seed
+                    ${m}/mattrib -i "$device" +r ::/loader/random-seed
+                  fi
+                '';
+            };
           };
         }
         // lib.optionalAttrs (mirrored && withDb) {
@@ -524,6 +538,9 @@ in
       configurationLimit = lib.mkDefault 10;
       settings.editor = false;
     };
+
+    # NixOS points the seed unit at /boot, where bootctl would replace the read-only file with a seed.
+    systemd.services.systemd-boot-random-seed.enable = lib.mkIf mirrored false;
 
     environment.systemPackages = lib.mkIf cfg.encrypted [ keyIds ];
 
