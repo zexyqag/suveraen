@@ -46,7 +46,8 @@ let
         ["--no-cross-namespace-refs=true", "--no-remote-bases=true", "--default-service-account=default",
          "--feature-gates=CancelHealthCheckOnNewRevision=true", "--concurrent=20", "--requeue-dependency=5s"]
       | (select(.kind == "Deployment" and .metadata.name == "helm-controller").spec.template.spec.containers[0].args) +=
-        ["--default-service-account=default", "--concurrent=8", "--requeue-dependency=5s"]
+        ["--default-service-account=default", "--concurrent=8", "--requeue-dependency=5s",
+         "--graceful-shutdown-timeout=${toString (platformShutdown / 2)}s"]
       | (select(.kind == "Deployment" and .metadata.name == "notification-controller").spec.template.spec.containers[0].args) +=
         ["--no-cross-namespace-refs=true"]
       | (select(.kind == "Deployment").spec.template.spec.priorityClassName) = "platform"
@@ -93,7 +94,10 @@ let
   # On a shutdown the kubelet stops pods a group at a time, from the lowest priority up, each group for at most its
   # seconds: tenants', which hold the volumes, with room for PostgreSQL to shut down (kubernetes/apps/postgres); the
   # platform's, which a pod holds until no volume is mapped (kubernetes/platform/ceph); then Kubernetes' own and Ceph's
-  # with its CSI node plugin, which the unmaps need.
+  # with its CSI node plugin, which the unmaps need. A group's seconds cover both its pods' stop and their volumes'
+  # unmount, so helm-controller, which would wait up to ten minutes after a SIGTERM for work that ignores it, gives up
+  # at half the platform's.
+  platformShutdown = 60;
   shutdownGroups = [
     {
       priority = priorities.tenant;
@@ -101,7 +105,7 @@ let
     }
     {
       priority = priorities.platform;
-      shutdownGracePeriodSeconds = 60;
+      shutdownGracePeriodSeconds = platformShutdown;
     }
     {
       priority = priorities.system;
