@@ -225,7 +225,7 @@ let
       mv "$dir/keys" /var/lib/knot/keys
       rm -rf "$dir"
       for zone in ${lib.escapeShellArgs (lib.attrNames cfg.signed)}; do
-        keymgr -c ${configFile} "$zone" ds
+        keymgr -c ${configFile} "$zone" ds sha256 sha384
       done
       chown -R knot:knot /var/lib/knot/keys
       systemctl start knot
