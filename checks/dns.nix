@@ -6,8 +6,8 @@
 # through its CNAME there; the watcher's check runs on a timer, passes, and catches a lagging nameserver, a DS the
 # parent shouldn't publish, signatures running out and a copy it can't read; the key backup passes the check its
 # off-site copies make without its key, which three copies of it cut short fail; and ns2 takes over signing from the
-# backup with the same keys, refusing one cut short, and gets them back from it after losing them, while the guard
-# keeps knot down.
+# backup with the same keys, refusing one cut short, every secondary catching up as soon as it follows ns2, and gets
+# them back from it after losing them, while the guard keeps knot down.
 { pkgs, module }:
 let
   keys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
@@ -551,6 +551,11 @@ pkgs.testers.runNixOSTest {
           ns2.succeed("/run/booted-system/specialisation/promoted/bin/switch-to-configuration test")
           ns1.succeed("/run/booted-system/specialisation/promoted/bin/switch-to-configuration test")
           ns2.wait_for_unit("knot.service")
+          # ns1 refused ns2's first NOTIFYs; it asks ns2 itself when it switches, so it catches up before anything
+          # changes on ns2.
+          for zone in top + [acme]:
+              ns2.wait_until_succeeds(f"kdig @${ip "ns2"} +short SOA {zone} | grep -q .")
+              in_sync(zone, ns2, "${ip "ns2"}")
           key = ns2.succeed("sed -n 's/^ *secret: *//p' /var/lib/knot/acme-update.conf").strip()
           assert accepted(update("${ip "ns2"}", f"add _acme-challenge.{label} 60 TXT token3\\n", key))
           ns2.succeed("knotc zone-sign one.test")

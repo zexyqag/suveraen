@@ -745,6 +745,14 @@ in
         networking.firewall.extraInputRules = peerRules;
       })
 
+      # A restarted secondary keeps its refresh timer, and a signer repeats a NOTIFY it got refused only after the SOA
+      # retry, so a secondary asks its signer, perhaps a new one, at every start. If that fails, the timers refresh.
+      (lib.mkIf (!signing) {
+        systemd.services.knot.serviceConfig.ExecStartPost = [
+          "-${lib.getExe' knot "knotc"} --socket ${socket} zone-refresh"
+        ];
+      })
+
       (lib.mkIf signing {
         systemd.services.knot.preStart = lib.concatStrings (
           lib.mapAttrsToList (
